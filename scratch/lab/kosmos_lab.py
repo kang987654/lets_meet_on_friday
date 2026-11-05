@@ -5,7 +5,7 @@
 - 시스템 지시·턴 지침·툴 목록: scratch/lab/fixtures/ (PromptFixtureExportTest 가 내보냄
   — 손으로 베낀 사본은 낡는다, ADR-016 부수 결론)
 - 엔진 설정: GemmaModelRunner.buildEngineConfig 와 동일 (max_num_tokens=4096,
-  max_num_images=1). 백엔드만 CPU — PC 에는 GPU 델리게이트가 없다.
+  max_num_images=1). 백엔드만 기본 CPU — 이유는 create_engine 참조.
 - 대화 설정: getOrCreateConversation 와 동일 (greedy topK=1, ThinkingConfig off,
   automatic_tool_calling=False, 툴 선언 턴에만 제약 디코딩 on).
 
@@ -124,7 +124,12 @@ DOC_TOOLS = ALL_TOOLS + [search_documents]
 
 
 def create_engine(backend=None) -> "llm.Engine":
-    """기본은 CPU. exp28(백엔드 A/B)만 GPU 를 명시한다 — 앱의 실기기 기본은 GPU 다."""
+    """기본은 CPU. GPU 가 필요한 실험은 엔진을 직접 만든다(regression/run.py·exp51 등 — 앱처럼 GPU+FLOAT32).
+
+    [WHY] PC 에도 GPU 백엔드는 있다(exp28~30 의 숫자 깨짐 재현이 PC GPU). 그래도 기본이 CPU 인 이유:
+    ① PC GPU(NVIDIA/WebGPU)는 기기 GPU(Adreno/OpenCL)가 아니다 — 켜도 실기기 재현이 아니라 근사치다.
+    ② 토큰 수·툴 선택·형식 준수는 토크나이저가 같고 greedy 라 백엔드와 무관하다.
+    """
     return llm.Engine(
         MODEL_PATH,
         backend=backend if backend is not None else llm.Backend.CPU,
