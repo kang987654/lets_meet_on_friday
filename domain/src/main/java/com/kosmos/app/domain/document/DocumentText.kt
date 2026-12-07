@@ -93,8 +93,17 @@ object DocumentText {
             }
             TableFormat.TSV -> clean.map { it.joinToString("\t") }
             TableFormat.KEY_VALUE -> {
-                val head = clean.first()
-                clean.drop(1).map { row -> row.indices.filter { row[it].isNotEmpty() }.joinToString(", ") { "${head.getOrElse(it) { "" }}: ${row[it]}" } }
+                // [WHY] 1행 표·시트(한글 공문서 1행 1열 상자 등)는 drop(1) 하면 글이 통째로 사라지고,
+                // 1열 여러 줄 표는 첫 줄을 열 이름으로 반복하면 안내 문장이 오염된다(0.42.11 D2).
+                // 2행 이상·2열 이상 표는 기존 "열이름: 값" 형식을 바이트 단위로 유지한다.
+                val singleColumn = clean.all { it.size <= 1 }
+                if (clean.size == 1 || singleColumn) {
+                    clean.map { row -> row.filter { it.isNotEmpty() }.joinToString(", ") }
+                        .filter { it.isNotEmpty() }
+                } else {
+                    val head = clean.first()
+                    clean.drop(1).map { row -> row.indices.filter { row[it].isNotEmpty() }.joinToString(", ") { "${head.getOrElse(it) { "" }}: ${row[it]}" } }
+                }
             }
         }
     }

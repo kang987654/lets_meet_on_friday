@@ -103,4 +103,22 @@ class LibraryChunkerTest {
         assertEquals(listOf(1, 3), pdf.map { it.page })
         assertEquals(listOf("1장 서론\n본문 A", "본문 B"), pdf.map { it.text })
     }
+
+    @Test
+    fun `1행 표와 1행 시트도 본문 조각으로 색인된다`() {
+        fun cell(t: String) = TableCell(listOf(FlowBlock.Paragraph(listOf(Span(t)))))
+        val flowChunks = LibraryChunker.chunk(
+            "공문",
+            LibraryChunker.fromFlow(listOf(FlowBlock.Table(listOf(listOf(cell("안내 상자 본문"))))))
+        )
+        assertEquals(listOf("안내 상자 본문"), flowChunks.map { it.text })
+
+        val oneRowSheet = Sheet(
+            "요약",
+            listOf(SheetRow(0, listOf(SheetCell(0, "결론"), SheetCell(1, "승인")))),
+            columnCount = 2
+        )
+        val sheetChunks = LibraryChunker.chunk("보고서", LibraryChunker.fromSheets(listOf(oneRowSheet)))
+        assertEquals(listOf("결론, 승인"), sheetChunks.map { it.text })
+    }
 }

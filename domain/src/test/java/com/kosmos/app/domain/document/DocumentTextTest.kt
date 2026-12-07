@@ -85,4 +85,44 @@ class DocumentTextTest {
         )
         assertEquals("회의록\n  - 예산 10% 증액\n담당\t기한\n김민수\t11월", DocumentText.flow(blocks, 300, TableFormat.TSV).text)
     }
+
+    @Test
+    fun `1행 표와 1행 시트와 1열 여러 줄 표는 열 이름 없이 값만 보존한다`() {
+        fun cell(text: String) = TableCell(listOf(FlowBlock.Paragraph(listOf(Span(text)))))
+
+        val singleBox = FlowBlock.Table(listOf(listOf(cell("신청 기한은 12월 20일까지입니다."))))
+        assertEquals(
+            "신청 기한은 12월 20일까지입니다.",
+            DocumentText.flow(listOf(singleBox), 300, TableFormat.KEY_VALUE).text
+        )
+
+        val singleRowMultiCol = FlowBlock.Table(listOf(listOf(cell("제목"), cell(""), cell("본문 요약"))))
+        assertEquals(
+            "제목, 본문 요약",
+            DocumentText.flow(listOf(singleRowMultiCol), 300, TableFormat.KEY_VALUE).text
+        )
+
+        val singleColMultiRow = FlowBlock.Table(
+            listOf(
+                listOf(cell("공지사항")),
+                listOf(cell("신청 기한은 12월 20일까지입니다.")),
+                listOf(cell("문의: 02-1234-5678"))
+            )
+        )
+        assertEquals(
+            "공지사항\n신청 기한은 12월 20일까지입니다.\n문의: 02-1234-5678",
+            DocumentText.flow(listOf(singleColMultiRow), 300, TableFormat.KEY_VALUE).text
+        )
+
+        val singleRowSheet = Sheet(
+            name = "한줄",
+            rows = listOf(SheetRow(0, listOf(SheetCell(0, "항목"), SheetCell(1, "10,000")))),
+            columnCount = 2
+        )
+        assertEquals(
+            "항목, 10,000",
+            DocumentText.sheet(singleRowSheet, 0..0, 300, TableFormat.KEY_VALUE).text
+        )
+        assertEquals(listOf("항목, 10,000"), DocumentText.sheetLines(singleRowSheet, TableFormat.KEY_VALUE))
+    }
 }
