@@ -45,7 +45,11 @@ object DocumentText {
 
     /** 읽기 모드 표 블록을 표 형식 줄로 — 첫 행이 열 이름(문서 보관함 색인용, 0.41.0). */
     fun tableLines(block: FlowBlock.Table, format: TableFormat = TABLE_FORMAT): List<String> =
-        table(block.rows.map { row -> row.map { cell -> cell.blocks.joinToString(" ") { it.plainText() } } }, format).filter { it.isNotBlank() }
+        table(
+            block.rows.map { row -> row.map { cell -> cell.blocks.joinToString(" ") { it.plainText() } } },
+            format,
+            treatSingleColumnAsPlain = true
+        ).filter { it.isNotBlank() }
 
     private fun sheetGrid(sheet: Sheet, rows: IntRange): List<List<String>> {
         val headerRow = headerRow(sheet)
@@ -82,7 +86,11 @@ object DocumentText {
     private fun headerRow(sheet: Sheet): SheetRow? =
         sheet.rows.firstOrNull { row -> row.cells.count { it.text.isNotBlank() } >= 2 } ?: sheet.rows.firstOrNull { row -> row.cells.any { it.text.isNotBlank() } }
 
-    private fun table(grid: List<List<String>>, format: TableFormat): List<String> {
+    private fun table(
+        grid: List<List<String>>,
+        format: TableFormat,
+        treatSingleColumnAsPlain: Boolean = false
+    ): List<String> {
         if (grid.isEmpty()) return emptyList()
         val clean = grid.map { row -> row.map { it.replace('\n', ' ').replace('\t', ' ').replace("|", "/").trim() } }
         return when (format) {
@@ -93,11 +101,10 @@ object DocumentText {
             }
             TableFormat.TSV -> clean.map { it.joinToString("\t") }
             TableFormat.KEY_VALUE -> {
-                // [WHY] 1행 표·시트(한글 공문서 1행 1열 상자 등)는 drop(1) 하면 글이 통째로 사라지고,
-                // 1열 여러 줄 표는 첫 줄을 열 이름으로 반복하면 안내 문장이 오염된다(0.42.11 D2).
-                // 2행 이상·2열 이상 표는 기존 "열이름: 값" 형식을 바이트 단위로 유지한다.
-                val singleColumn = clean.all { it.size <= 1 }
-                if (clean.size == 1 || singleColumn) {
+                // [WHY] 1행 표·시트는 drop(1) 하면 글이 통째로 사라진다. 읽기 모드 문서 표(HWPX/DOCX)의 1열 다행 표는
+                // 안내 상자 배치용이라 첫 줄 반복을 빼고, 스프레드시트(Sheet) 1열 다행은 실제 머리 행("항목: 값") 계약을 유지한다(0.42.11 D2).
+                val singleColumnBox = treatSingleColumnAsPlain && clean.all { it.size <= 1 }
+                if (clean.size == 1 || singleColumnBox) {
                     clean.map { row -> row.filter { it.isNotEmpty() }.joinToString(", ") }
                         .filter { it.isNotEmpty() }
                 } else {
