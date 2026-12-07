@@ -44,6 +44,13 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
 import com.halilibo.richtext.commonmark.CommonmarkAstNodeParser
 import com.halilibo.richtext.markdown.BasicMarkdown
+import com.halilibo.richtext.markdown.node.AstCode
+import com.halilibo.richtext.markdown.node.AstHardLineBreak
+import com.halilibo.richtext.markdown.node.AstImage
+import com.halilibo.richtext.markdown.node.AstNode
+import com.halilibo.richtext.markdown.node.AstNodeLinks
+import com.halilibo.richtext.markdown.node.AstSoftLineBreak
+import com.halilibo.richtext.markdown.node.AstText
 import com.halilibo.richtext.ui.RichTextScope
 import com.halilibo.richtext.ui.material3.RichText
 import com.kosmos.app.assistant.orchestrator.AttachedDocumentBlock
@@ -493,6 +500,55 @@ private val UserBubbleShape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.d
 @Composable
 internal fun RichTextScope.SyncMarkdown(content: String) {
     val parser = remember { CommonmarkAstNodeParser() }
-    val ast = remember(content) { parser.parse(content) }
+    val ast = remember(content) { stripMarkdownImages(parser.parse(content)) }
     BasicMarkdown(astNode = ast)
+}
+
+/**
+ * 마크다운 AST 에서 이미지 노드([AstImage])를 대체 글자([AstText])로 치환합니다.
+ *
+ * [WHY] 모델 답에 `![x](https://...)` 가 들어 있으면 화면에 그리는 순간 외부 요청이 나갈 수 있다(0.42.11, ADR-040).
+ * 빌드 의존성에서 Coil 네트워크 모듈을 빼는 구조 차단과 함께, 빈 128dp 상자가 남지 않도록 AST 에서도 이미지를 걷어낸다.
+ */
+internal fun stripMarkdownImages(root: AstNode): AstNode {
+    fun collectPlainText(node: AstNode, out: StringBuilder) {
+        when (val type = node.type) {
+            is AstText -> out.append(type.literal)
+            is AstCode -> out.append(type.literal)
+            is AstSoftLineBreak, is AstHardLineBreak -> out.append(' ')
+            else -> Unit
+        }
+        var child = node.links.firstChild
+        while (child != null) {
+            collectPlainText(child, out)
+            child = child.links.next
+        }
+    }
+
+    fun cloneWithoutImages(src: AstNode, parent: AstNode?): AstNode {
+        val type = src.type
+        if (type is AstImage) {
+            val alt = StringBuilder().also { collectPlainText(src, it) }.toString().trim()
+            val label = alt.ifEmpty { type.title.trim() }
+            return AstNode(AstText(label), AstNodeLinks(parent = parent))
+        }
+        val copy = AstNode(type, AstNodeLinks(parent = parent))
+        var prev: AstNode? = null
+        var child = src.links.firstChild
+        while (child != null) {
+            val childCopy = cloneWithoutImages(child, copy)
+            if (prev == null) {
+                copy.links.firstChild = childCopy
+            } else {
+                prev.links.next = childCopy
+                childCopy.links.previous = prev
+            }
+            prev = childCopy
+            child = child.links.next
+        }
+        copy.links.lastChild = prev
+        return copy
+    }
+
+    return cloneWithoutImages(root, null)
 }

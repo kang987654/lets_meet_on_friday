@@ -185,8 +185,19 @@ dependencies {
     implementation(libs.okhttp)
 
     // Compose RichText
-    implementation(libs.compose.richtext.commonmark)
-    implementation(libs.compose.richtext.ui.material3)
+    // [WHY] 마크다운 이미지가 외부 URL 로 자동 네트워크 요청을 보내지 못하게 Coil 네트워크 모듈을 제외한다(0.42.11, ADR-040).
+    implementation(libs.compose.richtext.commonmark) {
+        exclude(group = "io.coil-kt.coil3", module = "coil-network-okhttp")
+        exclude(group = "io.coil-kt.coil3", module = "coil-network-okhttp-jvm")
+        exclude(group = "io.coil-kt.coil3", module = "coil-network-core")
+        exclude(group = "io.coil-kt.coil3", module = "coil-network-core-android")
+    }
+    implementation(libs.compose.richtext.ui.material3) {
+        exclude(group = "io.coil-kt.coil3", module = "coil-network-okhttp")
+        exclude(group = "io.coil-kt.coil3", module = "coil-network-okhttp-jvm")
+        exclude(group = "io.coil-kt.coil3", module = "coil-network-core")
+        exclude(group = "io.coil-kt.coil3", module = "coil-network-core-android")
+    }
 
     // Lifecycle
     implementation(libs.androidx.lifecycle.process)
