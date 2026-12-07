@@ -138,12 +138,13 @@
             android:name=".platform.alarm.ReminderAlarmReceiver"
             android:exported="false" />
 
-        <!-- 재부팅 후 알람 복원 — 시스템 보호 브로드캐스트는 exported=false 로도 수신된다 -->
+        <!-- 재부팅·정확 알람 권한 변경 후 알람 복원 — 시스템 보호 브로드캐스트는 exported=false 로도 수신된다 -->
         <receiver
             android:name=".platform.alarm.ReminderBootReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
 

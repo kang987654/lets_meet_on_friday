@@ -330,6 +330,8 @@ class MemoryViewModel @Inject constructor(
                     // [WHY] DB 파일이 통째로 교체됐다 — 지금 갱신하면 위젯이 같은 프로세스의 옛 DB 연결로 읽는다.
                     // 재시작한 앱이 시작할 때 한 번 그리게 표시만 남긴다(30분 주기를 기다리지 않게, 0.41.14 D2).
                     widgetRefresher.refreshOnNextStart()
+                    // [WHY] 복원된 옛 알림이 재시작 때 한꺼번에 울리지 않도록 다음 시작 복원만 무음 처리 표시(0.42.11 D1).
+                    reminderAlarmScheduler.markBackupRestored()
                     BackupState.ImportSucceeded
                 }
                 is AppResult.Failure -> BackupState.Failed(ErrorMessages.userMessage(result.error, currentLang))

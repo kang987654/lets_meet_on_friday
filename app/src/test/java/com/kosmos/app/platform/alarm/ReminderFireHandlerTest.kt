@@ -9,6 +9,9 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
@@ -91,5 +94,26 @@ class ReminderFireHandlerTest {
         handler.fire("err", now = 999L)
 
         verify(exactly = 0) { notifier.notifyReminder(any(), any(), any()) }
+    }
+
+    @Test
+    fun `같은 알림이 동시에 발화 요청되어도 직렬화로 한 번만 울린다`() = runTest {
+        var remindedAt: Long? = null
+        coEvery { repository.getById("t1") } coAnswers {
+            delay(10)
+            AppResult.Success(reminder(remindedAtMs = remindedAt))
+        }
+        coEvery { repository.markReminded("t1", 999L) } coAnswers {
+            remindedAt = 999L
+            AppResult.Success(Unit)
+        }
+
+        awaitAll(
+            async { handler.fire("t1", now = 999L) },
+            async { handler.fire("t1", now = 999L) }
+        )
+
+        verify(exactly = 1) { notifier.notifyReminder("t1", "약 먹기", "8월 29일 오후 3:00") }
+        coVerify(exactly = 1) { repository.markReminded("t1", 999L) }
     }
 }
