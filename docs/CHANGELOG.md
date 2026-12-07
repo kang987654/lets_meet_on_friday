@@ -1,3 +1,19 @@
+## [0.42.11] - 2026-12-08
+> **실사용 신뢰도·보안·문서 색인 결함 4건 정리** — 2026-11-20 탐색 후보의 높음 항목 중 모델 입력 변경이 없는 4건(계획서 `docs/plans/0.42.11-reliability-and-security-fixes.md`, ADR-040 보충 0.42.11). 채팅 프롬프트·툴 선언 불변 → 회귀 세트·`MEASURED_OVERHEAD` 대상 아님.
+- **[Changed] 앱 버전 (M0, `659c54a`)** — 0.42.11 · 42011.
+- **[Fix] 강제 종료·백업 복원·권한 변경 뒤 알림 유실 및 동시 발화 방지 (M1, `16e74e9`, D1)** — 기존 `ReminderAlarmScheduler.restoreAll()` 호출처가 재부팅 리시버 하나뿐이라 강제 종료(adb 덮어쓰기 포함)·백업 복원 뒤 알람 예약이 비어 있었고, 정확 알람 권한을 나중에 켜도 기존 느슨한 예약이 그대로였다.
+  `KosmosApp.onCreate()`에서 `restoreOnAppStart()`를 호출하고 `ReminderBootReceiver`·매니페스트에 `ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED`를 추가했다.
+  지난 미발화 알림은 **24시간 이내(`CATCH_UP_WINDOW_MS`) 놓친 것만 1회 발화**하고 **24시간 초과 또는 백업 복원 직후 재시작**(`MemoryViewModel.importData` → `markBackupRestored()` 마커 1회 소비)은 무음 `markReminded` 처리한다(사용자 결정 D1).
+  또한 알람이 프로세스를 깨울 때 `onCreate` 복원과 알람 리시버가 같은 알림을 동시 발화하지 않도록 `ReminderFireHandler.fire()`에 `Mutex` 직렬화를 넣었다.
+- **[Fix] 시작 화면 백그라운드 모델 재로드 차단 (M2, `9483925`)** — `SplashViewModel`이 `init`에서 `loadState`를 무조건 구독해, 시작 화면 중 앱을 내리면 `KosmosApp.onStop` → `close()` → `FileFound` 방출에 반응해 백그라운드에서 3.6GB 모델을 다시 올렸다(AGENTS §2-⑥ 위반).
+  자동 `warmUp` 반응을 `SplashScreen`의 `collectAsStateWithLifecycle()`(`STARTED`일 때만 갱신)로 옮겼고, `GemmaModelRunner.warmUp()`에도 전경 판정(`ProcessLifecycleOwner` `STARTED` 이상) 가드와 `lifecycleMutex` 내부 `setReady` 호출을 넣어 백그라운드 로드 및 `close()` 경합의 거짓 `Ready`를 이중 차단했다.
+- **[Fix] 마크다운 외부 이미지 자동 네트워크 요청 차단 (M3, `b8ea607`, ADR-040 보충)** — `compose-richtext`가 전이 의존으로 `coil-network-okhttp`를 끌어와, 모델 답·아침 브리핑의 `![alt](https://...)`가 화면에 그려지는 즉시 외부 요청이 나갈 수 있었다.
+  `app/build.gradle.kts`에서 Coil 네트워크 모듈 4종을 제외해 구조적으로 차단하고, `SyncMarkdown`에서 `stripMarkdownImages()`로 `AstImage` 노드를 대체 글자(`AstText`)로 치환해 빈 128dp 상자도 남지 않게 했다.
+- **[Fix] 1행 표·시트 및 문서 1열 다행 표 글자 누락 수정 (M4, `10c7dc2`·`77a8fdf`, D2)** — `DocumentText.table()` `KEY_VALUE` 분기가 `clean.drop(1)`만 반환해 한글 공문서의 1행 1열 안내 상자·1행 시트가 색인과 채팅 전송에서 통째로 비었다.
+  1행 표·시트(`clean.size == 1`)와 읽기 모드 문서 표(`FlowBlock.Table`)의 1열 여러 줄 표(`clean.all { it.size <= 1 }`)는 열 이름 반복 없이 행별 값만 출력하고, 스프레드시트(`Sheet`)의 다행 1열 표(`DocumentViewerViewModelTest` 기존 계약 `"항목: 값2"`) 및 2행 이상·2열 이상 표의 기존 출력은 바이트 단위로 유지한다(사용자 결정 D2).
+- **[QA/Test]** 단위 테스트 +12(`ReminderAlarmSchedulerTest` +3, `ReminderFireHandlerTest` +1, `SplashViewModelTest` +2, `GemmaModelRunnerWarmUpGuardTest` +1, `SyncMarkdownSecurityTest` +3, `DocumentTextTest` +1, `LibraryChunkerTest` +1), 기존 단언 수정 0건, 전체 게이트 녹색.
+- **[QA/Device 남음]** `docs/checklists/device_gate.md` 0.42.11 줄 — ① 에뮬레이터/실기기 강제 종료 후 앱 재실행 시 `dumpsys alarm` 알림 재예약, ② 시작 화면 로딩 중 홈 버튼 전환 시 백그라운드 엔진 재초기화 로그 0건.
+
 ## [0.42.10] - 2026-11-20
 > **실사용 시작 점검** — 전체 흐름 4단계(계획서 `docs/plans/0.42.10-real-use-start-check.md`). 매일 쓸 빌드는 디버그 그대로(릴리스 전환 0.43.0 계획서는 보류 — 6단계 때). 모델 입력 불변 → 회귀 세트 대상 아님.
 - **[Changed] 앱 버전** — 0.42.10 · 42010.
