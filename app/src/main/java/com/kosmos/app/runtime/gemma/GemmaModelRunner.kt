@@ -1,6 +1,8 @@
 package com.kosmos.app.runtime.gemma
 
 import android.content.Context
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.ActivationDataType
@@ -556,7 +558,16 @@ class GemmaModelRunner @Inject constructor(
         }
     }
 
+    // [WHY] 백그라운드에서 모델을 로드하지 않는다(AGENTS §2-⑥, 0.42.11).
+    // 단위 테스트에서 전경/백그라운드를 제어할 수 있도록 교체 가능한 판정으로 둔다.
+    internal var isForeground: () -> Boolean = {
+        runCatching {
+            ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        }.getOrDefault(true)
+    }
+
     override suspend fun warmUp() {
+        if (!isForeground()) return
         runtimeManager.checkModelFile() // Re-check file existence in case user just added it
         val currentState = runtimeManager.loadState.value
         if (currentState is ModelLoadState.FileFound) {
@@ -568,16 +579,35 @@ class GemmaModelRunner @Inject constructor(
             val initialized = runCatchingCancellable {
                 withContext(llmDispatcher) {
                     lifecycleMutex.withLock {
+                        // [WHY] 뮤텍스 대기 사이 백그라운드로 내려갔을 수 있다 — 로드하지 않고 FileFound 로 되돌린다(0.42.11).
+                        if (!isForeground()) {
+                            runtimeManager.checkModelFile()
+                            return@withLock
+                        }
                         ensureInferenceInitialized(currentState.modelInfo.modelPath)
+                        // [WHY] 초기화 도중 백그라운드로 내려갔다면 Ready 를 방출하지 않고 즉시 해제한다(§2-⑥).
+                        if (!isForeground()) {
+                            runCatching { conversation?.close() }
+                            conversation = null
+                            runCatching { engine?.close() }
+                            engine = null
+                            cachedKey = null
+                            pendingConversationRestore = false
+                            runtimeManager.checkModelFile()
+                            return@withLock
+                        }
+                        // [WHY] setReady 를 뮤텍스 안에서 호출한다 — 뮤텍스 밖이면 close() 의 checkModelFile() 과 경합해
+                        // 엔진이 null 인데 상태만 Ready 로 남을 수 있다(0.42.11).
+                        if (engine != null) {
+                            runtimeManager.setReady(currentState.modelInfo)
+                        }
                     }
                 }
             }
-            initialized
-                .onSuccess { runtimeManager.setReady(currentState.modelInfo) }
-                .onFailure { e ->
-                    Log.e("GemmaModelRunner", "Engine initialization failed on every backend", e)
-                    runtimeManager.setError(AppError.ModelLoadFailed("엔진 초기화 실패: ${e.message}"))
-                }
+            initialized.onFailure { e ->
+                Log.e("GemmaModelRunner", "Engine initialization failed on every backend", e)
+                runtimeManager.setError(AppError.ModelLoadFailed("엔진 초기화 실패: ${e.message}"))
+            }
         }
     }
 

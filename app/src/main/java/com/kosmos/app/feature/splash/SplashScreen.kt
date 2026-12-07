@@ -49,6 +49,13 @@ fun SplashScreen(
 ) {
     val loadState by viewModel.loadState.collectAsStateWithLifecycle()
     val startupStage by viewModel.startupStage.collectAsStateWithLifecycle()
+    // [WHY] collectAsStateWithLifecycle 은 화면이 보일 때(STARTED)만 갱신되므로 백그라운드 close()→FileFound 에는
+    // 반응하지 않고(AGENTS §2-⑥), 모델 내려받기 후 스플래시로 돌아왔을 때만 자동으로 warmUp 한다(0.42.11).
+    LaunchedEffect(loadState) {
+        if (loadState is ModelLoadState.FileFound) {
+            viewModel.warmUp()
+        }
+    }
     val handoff = LocalSplashHandoff.current
     val reduced = rememberReducedMotion()
     // [WHY] 엔진이 Ready 여도 시작 단계(지난 대화 정리·브리핑·대화 준비)가 끝나야 채팅으로 간다(0.41.7 M2) — 채팅이 뜬 뒤 그 일이 GPU 를
